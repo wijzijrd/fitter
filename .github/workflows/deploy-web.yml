@@ -39,6 +39,9 @@ env:
 
 jobs:
   deploy:
+    # Staging is retired: its bucket holds the static moved page (infra repo), which a deploy
+    # here would delete (sync --delete). Pushes to staging therefore skip; main and manual runs deploy.
+    if: github.ref_name == 'main' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}
     defaults:

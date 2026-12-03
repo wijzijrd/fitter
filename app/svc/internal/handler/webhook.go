@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/fitter/svc/internal/db"
 	"github.com/fitter/svc/internal/ingest"
+	"github.com/fitter/svc/internal/strava"
 )
 
 // Webhook handles both Strava's one-time subscription validation (GET) and
@@ -59,13 +61,8 @@ func (d *Deps) processActivityEvent(ownerID, activityID int64, aspectType string
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	if aspectType == "delete" {
-		if err := d.Queries.DeleteActivityByStravaID(ctx, activityID); err != nil {
-			slog.Error("webhook delete activity failed", "activity_id", activityID, "err", err)
-		}
-		return
-	}
-
+	// Strava doesn't sign events and anyone can POST here, so an event is only a hint:
+	// every aspect is checked against Strava with the owner's own token before it's applied.
 	u, err := d.Queries.GetUserByStravaID(ctx, ownerID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return // event for an athlete who hasn't logged into fitter
@@ -75,8 +72,8 @@ func (d *Deps) processActivityEvent(ownerID, activityID int64, aspectType string
 		return
 	}
 
-	if u.Status == "banned" {
-		return // banned users' data is not ingested; deletes above still run
+	if u.Status == "banned" && aspectType != "delete" {
+		return // banned users' data is not ingested, but their deletes still apply
 	}
 
 	accessToken, err := ingest.EnsureFreshAccessToken(ctx, d.Queries, d.Strava, u)
@@ -88,6 +85,17 @@ func (d *Deps) processActivityEvent(ownerID, activityID int64, aspectType string
 		return
 	}
 	a, err := d.Strava.GetActivity(ctx, accessToken, activityID)
+	if aspectType == "delete" {
+		var apiErr *strava.APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			slog.Warn("webhook delete ignored: activity not gone on Strava", "activity_id", activityID, "user_id", u.ID, "err", err)
+			return
+		}
+		if err := d.Queries.DeleteActivityByStravaID(ctx, db.DeleteActivityByStravaIDParams{StravaActivityID: activityID, UserID: u.ID}); err != nil {
+			slog.Error("webhook delete activity failed", "activity_id", activityID, "err", err)
+		}
+		return
+	}
 	if err != nil {
 		slog.Error("webhook fetch activity failed", "activity_id", activityID, "err", err)
 		return

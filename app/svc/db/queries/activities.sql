@@ -40,7 +40,7 @@ ON CONFLICT (strava_activity_id) DO UPDATE SET
 RETURNING *;
 
 -- name: DeleteActivityByStravaID :exec
-DELETE FROM activities WHERE strava_activity_id = $1 AND source = 'strava';
+DELETE FROM activities WHERE strava_activity_id = $1 AND user_id = $2 AND source = 'strava';
 
 -- name: ListActivitiesForUserInRange :many
 SELECT * FROM activities

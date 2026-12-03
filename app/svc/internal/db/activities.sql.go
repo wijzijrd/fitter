@@ -87,11 +87,16 @@ func (q *Queries) CreateManualActivity(ctx context.Context, arg CreateManualActi
 }
 
 const deleteActivityByStravaID = `-- name: DeleteActivityByStravaID :exec
-DELETE FROM activities WHERE strava_activity_id = $1 AND source = 'strava'
+DELETE FROM activities WHERE strava_activity_id = $1 AND user_id = $2 AND source = 'strava'
 `
 
-func (q *Queries) DeleteActivityByStravaID(ctx context.Context, stravaActivityID int64) error {
-	_, err := q.db.ExecContext(ctx, deleteActivityByStravaID, stravaActivityID)
+type DeleteActivityByStravaIDParams struct {
+	StravaActivityID int64  `json:"strava_activity_id"`
+	UserID           string `json:"user_id"`
+}
+
+func (q *Queries) DeleteActivityByStravaID(ctx context.Context, arg DeleteActivityByStravaIDParams) error {
+	_, err := q.db.ExecContext(ctx, deleteActivityByStravaID, arg.StravaActivityID, arg.UserID)
 	return err
 }
 

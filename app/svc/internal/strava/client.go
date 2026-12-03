@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -132,11 +133,12 @@ func (c *Client) RefreshAccessToken(ctx context.Context, refreshToken string) (*
 }
 
 func (c *Client) postToken(ctx context.Context, v url.Values) (*TokenResponse, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.AuthBaseURL+"/token", nil)
+	// Secrets go in the body: a transport error's message carries the full URL into logs.
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.cfg.AuthBaseURL+"/token", strings.NewReader(v.Encode()))
 	if err != nil {
 		return nil, err
 	}
-	req.URL.RawQuery = v.Encode()
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, err

@@ -27,8 +27,9 @@ echo "Compiling test binaries for linux/${arch}…"
 export GOFLAGS=-mod=readonly CGO_ENABLED=0 GOOS=linux GOARCH="$arch"
 # One binary per package with tests, named by path: db/ and internal/db/ share a basename.
 for pkg in $(go list -f '{{if or .TestGoFiles .XTestGoFiles}}{{.Dir}}{{end}}' ./...); do
-  rel=${pkg#"$PWD"/}
-  go test -c -o "$bin/${rel//\//_}.test" "./$rel"
+  rel=${pkg#"$PWD"}; rel=${rel#/} # empty for the root package (main_test.go)
+  name=${rel:-main}
+  go test -c -o "$bin/${name//\//_}.test" "./$rel"
 done
 
 docker network create "$net" >/dev/null

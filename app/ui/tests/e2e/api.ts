@@ -48,7 +48,19 @@ function fixtures(seen: string) {
   ];
   const byName = () => exercises.sort((a, b) => a.name.localeCompare(b.name));
   const nameOf = (id: string) => exercises.find((e) => e.id === id)?.name ?? "";
+  const guilds: any[] = [];
   const handlers: Record<string, (body: any) => unknown> = {
+    "GuildService/CreateGuild": (b: any) => {
+      const guild = { id: `g${++seq}`, name: b.name, description: b.description, focusSports: b.focusSports, memberCount: 1 };
+      guilds.push(guild);
+      return { guild };
+    },
+    "GuildService/ListMyGuilds": () => ({ guilds }),
+    "GuildService/GetGuild": (b: any) => {
+      const guild = guilds.find((g) => g.id === b.guildId);
+      if (!guild) throw { code: "not_found", message: "guild not found" };
+      return { guild, members: [{ userId: "u1", name: me().name, role: "GUILD_ROLE_FOUNDER" }] };
+    },
     "UserService/GetCurrentUser": () => ({ user: me() }),
     "UserService/UpdateFeedSettings": (b: any) => {
       feedSettings = { showPace: false, showPower: false, showEffort: false, showLifts: false, ...b.feedSettings };

@@ -26,6 +26,16 @@ export const kindLabels: Record<ReleaseKind, string> = {
 // Newest first. Plain sentences, no jargon, no PR numbers.
 export const releases: Release[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-23",
+    notes: [
+      {
+        title: "Start a guild",
+        body: "Guilds are lasting groups built around the sports you care about. Create one under Guilds. Inviting friends comes next; campaigns carry on as before.",
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-11-26",
     notes: [

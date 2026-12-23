@@ -248,6 +248,9 @@ Tactile, outlined, pill-shaped.
 - **Rank chip:** 2rem tall, 6px radius, 2px Soft Cherry outline, Bungee 0.9375rem tabular numeral. Your row's chip fills Tangerine; once a campaign has ended, the chips of the top three ranks that scored fill Cool Blue (podium).
 - **FINISHER tag:** Cool Blue fill, Black Cherry Bungee 0.6875rem capitals, 4px radius.
 
+### Guild pages
+"My guilds", "New guild" and the guild page are one 40rem column (`.guild-page` in `style.css`): Bungee headings, a 2px bordered list of rows (name over a Muted Ink line), and focus sports picked as checkbox choice pills.
+
 ### Cards / Containers
 - **Corner Style:** 10px.
 - **Background:** Paper; notices fill Cool Blue.

@@ -28,6 +28,9 @@ const router = createRouter({
       meta: { requiresAuth: true, title: "Campaign" },
       props: true,
     },
+    { path: "/guilds", name: "guilds", component: () => import("../views/GuildsView.vue"), meta: { requiresAuth: true, title: "My guilds" } },
+    { path: "/guilds/new", name: "guild-new", component: () => import("../views/GuildCreateView.vue"), meta: { requiresAuth: true, title: "New guild" } },
+    { path: "/guilds/:id", name: "guild-detail", component: () => import("../views/GuildDetailView.vue"), meta: { requiresAuth: true, title: "Guild" }, props: true },
     { path: "/activities/new", name: "activity-new", component: () => import("../views/ActivityLogView.vue"), meta: { requiresAuth: true, title: "Log activity" } },
     { path: "/settings", name: "settings", component: () => import("../views/SettingsView.vue"), meta: { requiresAuth: true, title: "Settings" } },
     {

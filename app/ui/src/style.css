@@ -446,3 +446,74 @@ select.input {
   }
 }
 
+/* Guild pages. */
+.guild-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-5) var(--gutter) var(--space-8);
+  font-family: var(--font-body);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.guild-page h1 {
+  margin: var(--space-4) 0 var(--space-6);
+  font: 400 clamp(1.625rem, 6.5vw, 2.5rem) / 1.05 var(--font-display);
+  text-transform: uppercase;
+}
+.guild-page h2 {
+  margin: var(--space-6) 0 var(--space-3);
+  font: 400 1.25rem/1.1 var(--font-display);
+  text-transform: uppercase;
+}
+.guild-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.guild-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.guild-list li + li {
+  border-top: 1px solid var(--hairline);
+}
+.guild-list a,
+.guild-member {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  color: inherit;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .guild-list a:hover {
+    background: var(--cool-blue-soft);
+  }
+}
+.guild-list small {
+  color: var(--ink-muted);
+}
+.guild-sports {
+  flex-direction: row;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 0;
+  margin-inline: 0;
+  margin-bottom: 0;
+}
+.guild-sports legend {
+  margin-bottom: var(--space-3);
+}
+.guild-notice {
+  padding: var(--space-4) var(--space-5);
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  background: var(--cool-blue);
+  font-weight: 700;
+}

@@ -163,6 +163,25 @@ type GoalClause struct {
 	Exercise   sql.NullString `json:"exercise"`
 }
 
+type Guild struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	CreatedAt   int64  `json:"created_at"`
+}
+
+type GuildFocusSport struct {
+	GuildID    string `json:"guild_id"`
+	SportGroup string `json:"sport_group"`
+}
+
+type GuildMember struct {
+	GuildID  string `json:"guild_id"`
+	UserID   string `json:"user_id"`
+	Role     string `json:"role"`
+	JoinedAt int64  `json:"joined_at"`
+}
+
 type RegistrationAllowlist struct {
 	StravaAthleteID int64  `json:"strava_athlete_id"`
 	AddedBy         string `json:"added_by"`

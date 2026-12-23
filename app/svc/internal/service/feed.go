@@ -62,13 +62,38 @@ func (s *FeedService) GetCampaignFeed(ctx context.Context, req *connect.Request[
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
-	rows, err := s.Queries.ListCampaignFeedActivities(ctx, db.ListCampaignFeedActivitiesParams{
-		CampaignID:  c.ID,
-		StartDate:   c.StartDate,
-		StartDate_2: c.EndDate,
-	})
+	members, err := s.Queries.ListCampaignMembers(ctx, c.ID)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	out, err := s.feedActivities(ctx, memberIDs(members), c.StartDate, c.EndDate)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+	resp := &fitterv1.GetCampaignFeedResponse{Activities: out}
+	if member.FeedSeenAt.Valid {
+		resp.SeenAt = unixToTimestamp(member.FeedSeenAt.Int64)
+	}
+	return connect.NewResponse(resp), nil
+}
+
+func memberIDs(members []db.ListCampaignMembersRow) []string {
+	ids := make([]string, len(members))
+	for i, m := range members {
+		ids[i] = m.UserID
+	}
+	return ids
+}
+
+// feedActivities is the feed of these users over [from, to], newest first.
+func (s *FeedService) feedActivities(ctx context.Context, userIDs []string, from, to int64) ([]*fitterv1.FeedActivity, error) {
+	rows, err := s.Queries.ListFeedActivities(ctx, db.ListFeedActivitiesParams{
+		UserIds:   userIDs,
+		StartFrom: from,
+		StartTo:   to,
+	})
+	if err != nil {
+		return nil, err
 	}
 	var manualIDs []int64
 	for _, r := range rows {
@@ -78,7 +103,7 @@ func (s *FeedService) GetCampaignFeed(ctx context.Context, req *connect.Request[
 	}
 	blocks, _, err := loadBlocks(ctx, s.Queries, manualIDs)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, err
 	}
 	out := make([]*fitterv1.FeedActivity, 0, len(rows))
 	for _, r := range rows {
@@ -101,11 +126,7 @@ func (s *FeedService) GetCampaignFeed(ctx context.Context, req *connect.Request[
 			Blocks:           blocks[r.StravaActivityID],
 		})
 	}
-	resp := &fitterv1.GetCampaignFeedResponse{Activities: out}
-	if member.FeedSeenAt.Valid {
-		resp.SeenAt = unixToTimestamp(member.FeedSeenAt.Int64)
-	}
-	return connect.NewResponse(resp), nil
+	return out, nil
 }
 
 // MarkFeedSeen records that the caller has now looked at the campaign's feed, so the next view
@@ -130,12 +151,8 @@ func (s *FeedService) pooledActivities(ctx context.Context, c db.Campaign) ([]me
 	if err != nil {
 		return nil, err
 	}
-	userIDs := make([]string, len(members))
-	for i, m := range members {
-		userIDs[i] = m.UserID
-	}
 	rows, err := s.Queries.ListActivitiesForUsersInRange(ctx, db.ListActivitiesForUsersInRangeParams{
-		UserIds:   userIDs,
+		UserIds:   memberIDs(members),
 		StartFrom: c.StartDate,
 		StartTo:   c.EndDate,
 	})
@@ -204,21 +221,11 @@ func pooledContributions(def metrics.Def, acts []metrics.Activity, members []db.
 	return out
 }
 
-func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.Request[fitterv1.GetCampaignLeaderboardRequest]) (*connect.Response[fitterv1.GetCampaignLeaderboardResponse], error) {
-	c, _, err := s.requireMember(ctx, req.Msg.GetCampaignId())
-	if err != nil {
-		return nil, err
-	}
-
-	goalRows, err := s.Queries.ListCampaignGoalsWithUsers(ctx, sql.NullString{String: c.ID, Valid: true})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	goals := make([]db.Goal, len(goalRows))
-	userNameByGoal := make(map[string]string, len(goalRows))
-	avatarByGoal := make(map[string]string, len(goalRows))
-	goalIDs := make([]string, len(goalRows))
+// goalsWithUsers splits the joined rows into goals plus owner names and avatars by goal id.
+func goalsWithUsers(goalRows []db.ListCampaignGoalsWithUsersRow) (goals []db.Goal, userNameByGoal, avatarByGoal map[string]string) {
+	goals = make([]db.Goal, len(goalRows))
+	userNameByGoal = make(map[string]string, len(goalRows))
+	avatarByGoal = make(map[string]string, len(goalRows))
 	for i, r := range goalRows {
 		goals[i] = db.Goal{
 			ID:          r.ID,
@@ -234,12 +241,21 @@ func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.R
 		}
 		userNameByGoal[r.ID] = r.UserName
 		avatarByGoal[r.ID] = r.UserAvatarUrl
-		goalIDs[i] = r.ID
+	}
+	return goals, userNameByGoal, avatarByGoal
+}
+
+// standings ranks these goals by sport group and kind, and their owners overall.
+// win nil scores each goal over its whole period.
+func (s *FeedService) standings(ctx context.Context, goals []db.Goal, userNameByGoal, avatarByGoal map[string]string, win *progress.Window) ([]*fitterv1.LeaderboardGroup, []*fitterv1.PersonStanding, error) {
+	goalIDs := make([]string, len(goals))
+	for i, g := range goals {
+		goalIDs[i] = g.ID
 	}
 
 	clauseRows, err := s.Queries.ListGoalClausesForGoals(ctx, goalIDs)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, nil, err
 	}
 	clausesByGoal := make(map[string][]db.GoalClause, len(goals))
 	for _, cl := range clauseRows {
@@ -249,19 +265,14 @@ func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.R
 	for gid, cls := range clausesByGoal {
 		pc, err := clausesToProgress(ctx, s.Queries, cls)
 		if err != nil {
-			return nil, connect.NewError(connect.CodeInternal, err)
+			return nil, nil, err
 		}
 		progressClauses[gid] = pc
 	}
 
-	anchor := time.Now()
-	if req.Msg.Anchor != nil {
-		anchor = req.Msg.GetAnchor().AsTime()
-	}
-	win := leaderboardWindow(req.Msg.GetWindow(), anchor)
 	results, used, err := s.evaluateGoalsIn(ctx, goals, progressClauses, win)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, nil, err
 	}
 	// Goals the window drops (no overlap, or nothing to judge) leave the board.
 	kept := goals[:0:0]
@@ -335,7 +346,32 @@ func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.R
 		})
 	}
 
-	resp := &fitterv1.GetCampaignLeaderboardResponse{Groups: groups, People: rankPeople(goals, results, userNameByGoal, avatarByGoal)}
+	return groups, rankPeople(goals, results, userNameByGoal, avatarByGoal), nil
+}
+
+func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.Request[fitterv1.GetCampaignLeaderboardRequest]) (*connect.Response[fitterv1.GetCampaignLeaderboardResponse], error) {
+	c, _, err := s.requireMember(ctx, req.Msg.GetCampaignId())
+	if err != nil {
+		return nil, err
+	}
+
+	goalRows, err := s.Queries.ListCampaignGoalsWithUsers(ctx, sql.NullString{String: c.ID, Valid: true})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	anchor := time.Now()
+	if req.Msg.Anchor != nil {
+		anchor = req.Msg.GetAnchor().AsTime()
+	}
+	win := leaderboardWindow(req.Msg.GetWindow(), anchor)
+	goals, names, avatars := goalsWithUsers(goalRows)
+	groups, people, err := s.standings(ctx, goals, names, avatars, win)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	resp := &fitterv1.GetCampaignLeaderboardResponse{Groups: groups, People: people}
 	if win != nil {
 		resp.WindowStart, resp.WindowEnd = unixToTimestamp(win.Start), unixToTimestamp(win.End)
 	}
@@ -370,48 +406,17 @@ func (s *FeedService) GetCampaignLeaderboard(ctx context.Context, req *connect.R
 	return connect.NewResponse(resp), nil
 }
 
-// timelineGroupKey buckets timeline series by (sport group, metric): two
-// members' goals in the same sport group but with different AGGREGATE
-// metrics can't share a y-axis, so grouping by sport group alone (as the
-// leaderboard does, via goalGroupKey) isn't specific enough here.
-type timelineGroupKey struct {
-	sportGroup string
-	metric     metrics.Key
-}
-
-func (s *FeedService) GetCampaignTimeline(ctx context.Context, req *connect.Request[fitterv1.GetCampaignTimelineRequest]) (*connect.Response[fitterv1.GetCampaignTimelineResponse], error) {
-	c, _, err := s.requireMember(ctx, req.Msg.GetCampaignId())
-	if err != nil {
-		return nil, err
-	}
-
-	goalRows, err := s.Queries.ListCampaignGoalsWithUsers(ctx, sql.NullString{String: c.ID, Valid: true})
-	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
-	}
-
-	goals := make([]db.Goal, len(goalRows))
-	userNameByGoal := make(map[string]string, len(goalRows))
-	goalIDs := make([]string, len(goalRows))
-	for i, r := range goalRows {
-		goals[i] = db.Goal{
-			ID:          r.ID,
-			UserID:      r.UserID,
-			CampaignID:  r.CampaignID,
-			Name:        r.Name,
-			SportGroup:  r.SportGroup,
-			SportType:   r.SportType,
-			PeriodStart: r.PeriodStart,
-			PeriodEnd:   r.PeriodEnd,
-			CreatedAt:   r.CreatedAt,
-		}
-		userNameByGoal[r.ID] = r.UserName
-		goalIDs[i] = r.ID
+// timelineGroups walks each goal's running total over its period, one series per
+// aggregate clause.
+func (s *FeedService) timelineGroups(ctx context.Context, goals []db.Goal, userNameByGoal map[string]string) ([]*fitterv1.TimelineGroup, error) {
+	goalIDs := make([]string, len(goals))
+	for i, g := range goals {
+		goalIDs[i] = g.ID
 	}
 
 	clauseRows, err := s.Queries.ListGoalClausesForGoals(ctx, goalIDs)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, err
 	}
 	clausesByGoal := make(map[string][]db.GoalClause, len(goals))
 	for _, cl := range clauseRows {
@@ -420,7 +425,7 @@ func (s *FeedService) GetCampaignTimeline(ctx context.Context, req *connect.Requ
 
 	actsByUser, err := s.batchActivitiesByUser(ctx, goals)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		return nil, err
 	}
 
 	seriesByGroup := make(map[timelineGroupKey][]*fitterv1.TimelineSeries)
@@ -444,7 +449,7 @@ func (s *FeedService) GetCampaignTimeline(ctx context.Context, req *connect.Requ
 			metricKey := metrics.Key(cl.Metric)
 			def, ok, err := lookupMetric(ctx, s.Queries, metricKey)
 			if err != nil {
-				return nil, connect.NewError(connect.CodeInternal, err)
+				return nil, err
 			}
 			if !ok {
 				// Defensive only: persisted clause rows have already passed
@@ -508,6 +513,35 @@ func (s *FeedService) GetCampaignTimeline(ctx context.Context, req *connect.Requ
 			SportGroupLabel: sportGroupLabel(k.sportGroup),
 			Series:          seriesByGroup[k],
 		})
+	}
+
+	return groups, nil
+}
+
+// timelineGroupKey buckets timeline series by (sport group, metric): two
+// members' goals in the same sport group but with different AGGREGATE
+// metrics can't share a y-axis, so grouping by sport group alone (as the
+// leaderboard does, via goalGroupKey) isn't specific enough here.
+type timelineGroupKey struct {
+	sportGroup string
+	metric     metrics.Key
+}
+
+func (s *FeedService) GetCampaignTimeline(ctx context.Context, req *connect.Request[fitterv1.GetCampaignTimelineRequest]) (*connect.Response[fitterv1.GetCampaignTimelineResponse], error) {
+	c, _, err := s.requireMember(ctx, req.Msg.GetCampaignId())
+	if err != nil {
+		return nil, err
+	}
+
+	goalRows, err := s.Queries.ListCampaignGoalsWithUsers(ctx, sql.NullString{String: c.ID, Valid: true})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
+	}
+
+	goals, names, _ := goalsWithUsers(goalRows)
+	groups, err := s.timelineGroups(ctx, goals, names)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	var pooled *fitterv1.TimelineSeries

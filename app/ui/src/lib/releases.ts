@@ -26,6 +26,16 @@ export const kindLabels: Record<ReleaseKind, string> = {
 // Newest first. Plain sentences, no jargon, no PR numbers.
 export const releases: Release[] = [
   {
+    version: "1.0.1",
+    date: "2026-12-03",
+    notes: [
+      {
+        title: "Behind-the-scenes fix",
+        body: "Syncing activities from Strava no longer wastes requests on accounts that haven't signed in yet.",
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-11-26",
     notes: [

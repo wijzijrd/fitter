@@ -8,7 +8,7 @@ import { CatalogService } from "../gen/fitter/v1/catalog_pb";
 import { AdminService } from "../gen/fitter/v1/admin_pb";
 import { ActivityService } from "../gen/fitter/v1/activity_pb";
 import { ExerciseService } from "../gen/fitter/v1/exercise_pb";
-import { apiBaseUrl } from "./config";
+import { apiBaseUrl, mockApi } from "./config";
 import { saveReturnTo } from "./returnTo";
 import { clearToken, getToken } from "./token";
 
@@ -30,9 +30,20 @@ const authInterceptor: Interceptor = (next) => async (req) => {
   }
 };
 
+// Mock builds answer from in-memory fixtures; the dynamic import keeps them out of real bundles.
+let mock: typeof fetch | undefined;
+const mockedFetch: typeof fetch = async (input, init) => {
+  if (!mock) {
+    const [{ mockFetch }, { CURRENT }] = await Promise.all([import("../mock/fetch"), import("./releases")]);
+    mock = mockFetch(CURRENT);
+  }
+  return mock(input, init);
+};
+
 const transport = createConnectTransport({
   baseUrl: apiBaseUrl,
   interceptors: [authInterceptor],
+  ...(mockApi ? { fetch: mockedFetch } : {}),
 });
 
 export const userClient = createClient(UserService, transport);

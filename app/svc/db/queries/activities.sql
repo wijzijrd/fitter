@@ -53,12 +53,12 @@ WHERE user_id = ANY(sqlc.arg(user_ids)::text[])
   AND start_date >= sqlc.arg(start_from) AND start_date <= sqlc.arg(start_to)
 ORDER BY start_date ASC;
 
--- name: ListCampaignFeedActivities :many
+-- name: ListFeedActivities :many
 SELECT a.*, u.name AS user_name, u.avatar_url AS user_avatar_url
 FROM activities a
-JOIN campaign_members cm ON cm.user_id = a.user_id
 JOIN users u ON u.id = a.user_id AND u.status <> 'banned'
-WHERE cm.campaign_id = $1 AND a.start_date >= $2 AND a.start_date <= $3
+WHERE a.user_id = ANY(sqlc.arg(user_ids)::text[])
+  AND a.start_date >= sqlc.arg(start_from) AND a.start_date <= sqlc.arg(start_to)
 ORDER BY a.start_date DESC
 LIMIT 100;
 

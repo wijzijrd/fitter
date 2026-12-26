@@ -72,6 +72,11 @@ func main() {
 	slog.Info("resync starting", "users", len(users), "full", *full)
 
 	for _, u := range users {
+		// Same rules as the webhook path (banned) and the beta copy (blank tokens).
+		if reason := skipReason(u); reason != "" {
+			slog.Info("resync skipped user", "user_id", u.ID, "reason", reason)
+			continue
+		}
 		after := int64(0)
 		if !*full {
 			after, err = q.GetLatestActivityStartDateForUser(ctx, u.ID)
@@ -88,6 +93,17 @@ func main() {
 		slog.Info("resync complete for user", "user_id", u.ID, "after", after, "count", count)
 	}
 	slog.Info("resync finished")
+}
+
+// skipReason says why a user must not be resynced, or "" when they should be.
+func skipReason(u db.User) string {
+	if u.Status == "banned" {
+		return "banned"
+	}
+	if u.RefreshToken == "" {
+		return "no refresh token"
+	}
+	return ""
 }
 
 func mustEnv(key string) string {

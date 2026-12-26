@@ -38,6 +38,7 @@ type CatalogService struct{ *Deps }
 type AdminService struct{ *Deps }
 type ActivityService struct{ *Deps }
 type ExerciseService struct{ *Deps }
+type GuildService struct{ *Deps }
 
 func NewUserService(d *Deps) *UserService         { return &UserService{d} }
 func NewCampaignService(d *Deps) *CampaignService { return &CampaignService{d} }
@@ -47,3 +48,4 @@ func NewCatalogService(d *Deps) *CatalogService   { return &CatalogService{d} }
 func NewAdminService(d *Deps) *AdminService       { return &AdminService{d} }
 func NewActivityService(d *Deps) *ActivityService { return &ActivityService{d} }
 func NewExerciseService(d *Deps) *ExerciseService { return &ExerciseService{d} }
+func NewGuildService(d *Deps) *GuildService       { return &GuildService{d} }

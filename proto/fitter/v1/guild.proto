@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package fitter.v1;
+
+import "google/protobuf/timestamp.proto";
+
+enum GuildRole {
+  GUILD_ROLE_UNSPECIFIED = 0;
+  GUILD_ROLE_FOUNDER = 1;
+  GUILD_ROLE_OFFICER = 2;
+  GUILD_ROLE_MEMBER = 3;
+}
+
+message Guild {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  repeated string focus_sports = 4; // sport group keys, in catalog order
+  google.protobuf.Timestamp created_at = 5;
+  int32 member_count = 6;
+}
+
+message GuildMember {
+  string user_id = 1;
+  string name = 2;
+  string avatar_url = 3;
+  GuildRole role = 4;
+}
+
+message CreateGuildRequest {
+  string name = 1;
+  string description = 2;
+  repeated string focus_sports = 3; // at least one
+}
+
+message CreateGuildResponse {
+  Guild guild = 1;
+}
+
+message GetGuildRequest {
+  string guild_id = 1;
+}
+
+message GetGuildResponse {
+  Guild guild = 1;
+  repeated GuildMember members = 2;
+}
+
+message ListMyGuildsRequest {}
+
+message ListMyGuildsResponse {
+  repeated Guild guilds = 1;
+}
+
+service GuildService {
+  rpc CreateGuild(CreateGuildRequest) returns (CreateGuildResponse);
+  // NotFound unless the caller is a member: guilds are invite-only, so their existence is private.
+  rpc GetGuild(GetGuildRequest) returns (GetGuildResponse);
+  rpc ListMyGuilds(ListMyGuildsRequest) returns (ListMyGuildsResponse);
+}

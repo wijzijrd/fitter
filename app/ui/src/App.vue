@@ -80,6 +80,7 @@ onBeforeUnmount(() => {
     <nav id="site-nav" aria-label="Main">
       <router-link to="/" :class="{ 'router-link-active': String($route.name).startsWith('campaign') }">Campaigns</router-link>
       <template v-if="!auth.isPending">
+        <router-link to="/guilds" :class="{ 'router-link-active': String($route.name).startsWith('guild') }">Guilds</router-link>
         <router-link to="/goals">Goals</router-link>
         <router-link to="/activities/new">Log activity</router-link>
         <router-link v-if="auth.isAdmin" to="/admin">Admin</router-link>
